@@ -1,56 +1,61 @@
 # This source code is licensed under the MIT License.
 # See the full license text: https://github.com/SenseiDeElite/chromium-policies.json/blob/main/LICENSE
 
-# setup-windows.ps1 – Apply or remove chromium-policies.json on Windows.
+# setup-windows.ps1 - Apply or remove chromium-policies.json on Windows.
 # Must be run from an Administrator PowerShell session.
 
+#Requires -Version 5.1
 #Requires -RunAsAdministrator
 
+[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '',
+    Justification = 'Interactive console script; the output is for the user, not the pipeline.')]
 param(
-    [Alias("s")]
+    [Alias('s')]
     [switch]$Skip
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = 'Stop'
 
 # Force UTF-8 for console I/O.
 try {
     $Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
     [Console]::OutputEncoding = $Utf8NoBom
     $OutputEncoding = $Utf8NoBom
-} catch { }
+} catch {
+    Write-Verbose "Could not switch the console to UTF-8: $($_.Exception.Message)"
+}
 
-$RemoteUrl = "https://raw.githubusercontent.com/SenseiDeElite/chromium-policies.json/refs/heads/main/policies.json"
+$RemoteUrl = 'https://raw.githubusercontent.com/SenseiDeElite/chromium-policies.json/refs/heads/main/policies.json'
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$JsonPath  = Join-Path $ScriptDir "policies.json"
+$JsonPath = Join-Path $ScriptDir 'policies.json'
 
 # Browser display order (used for menu and range parsing)
 $BrowserNames = @(
-    "Google Chrome",
-    "Chromium",
-    "Ungoogled Chromium",
-    "Microsoft Edge",
-    "Vivaldi",
-    "Brave",
-    "Yandex Browser",
-    "Cromite",
-    "Helium",
-    "Thorium"
+    'Google Chrome',
+    'Chromium',
+    'Ungoogled Chromium',
+    'Microsoft Edge',
+    'Vivaldi',
+    'Brave',
+    'Yandex Browser',
+    'Cromite',
+    'Helium',
+    'Thorium'
 )
 
 # Chromium, Ungoogled Chromium, Helium and Thorium all read the stock Chromium key.
 # They are listed separately so the menu is unambiguous, but they share one key.
 $Targets = @{
-    "Google Chrome"      = "HKLM:\SOFTWARE\Policies\Google\Chrome"
-    "Chromium"           = "HKLM:\SOFTWARE\Policies\Chromium"
-    "Ungoogled Chromium" = "HKLM:\SOFTWARE\Policies\Chromium"
-    "Microsoft Edge"     = "HKLM:\SOFTWARE\Policies\Microsoft\Edge"
-    "Vivaldi"            = "HKLM:\SOFTWARE\Policies\Vivaldi"
-    "Brave"              = "HKLM:\SOFTWARE\Policies\BraveSoftware\Brave"
-    "Yandex Browser"     = "HKLM:\SOFTWARE\Policies\YandexBrowser"
-    "Cromite"            = "HKLM:\SOFTWARE\Policies\Cromite"
-    "Helium"             = "HKLM:\SOFTWARE\Policies\Chromium"
-    "Thorium"            = "HKLM:\SOFTWARE\Policies\Chromium"
+    'Google Chrome'      = 'HKLM:\SOFTWARE\Policies\Google\Chrome'
+    'Chromium'           = 'HKLM:\SOFTWARE\Policies\Chromium'
+    'Ungoogled Chromium' = 'HKLM:\SOFTWARE\Policies\Chromium'
+    'Microsoft Edge'     = 'HKLM:\SOFTWARE\Policies\Microsoft\Edge'
+    'Vivaldi'            = 'HKLM:\SOFTWARE\Policies\Vivaldi'
+    'Brave'              = 'HKLM:\SOFTWARE\Policies\BraveSoftware\Brave'
+    'Yandex Browser'     = 'HKLM:\SOFTWARE\Policies\YandexBrowser'
+    'Cromite'            = 'HKLM:\SOFTWARE\Policies\Cromite'
+    'Helium'             = 'HKLM:\SOFTWARE\Policies\Chromium'
+    'Thorium'            = 'HKLM:\SOFTWARE\Policies\Chromium'
 }
 
 # Prints one or more lines to stderr and exits
@@ -77,10 +82,16 @@ function Read-PolicyFile {
     if (Get-Command Test-Json -ErrorAction SilentlyContinue) {
         if (-not (Test-Json -Json $text -ErrorAction SilentlyContinue)) { throw "$Path is not valid JSON." }
     }
-    try   { $root = $text | ConvertFrom-Json -ErrorAction Stop }
+    # Check the text itself: PowerShell 7 unwraps a one-element top-level array.
+    if (-not $text.TrimStart().StartsWith('{')) { throw "$Path must contain a JSON object at the top level." }
+
+    $jsonOptions = @{ ErrorAction = 'Stop' }
+    # PowerShell 7.5+: keep date-like strings as strings instead of converting them to DateTime.
+    if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $jsonOptions.DateKind = 'String' }
+    try { $root = $text | ConvertFrom-Json @jsonOptions }
     catch { throw "$Path is not valid JSON: $($_.Exception.Message)" }
 
-    if ($root -isnot [pscustomobject])        { throw "$Path must contain a JSON object at the top level." }
+    if ($root -isnot [pscustomobject]) { throw "$Path must contain a JSON object at the top level." }
     if (@($root.PSObject.Properties).Count -eq 0) { throw "$Path contains no policies." }
     return $root
 }
@@ -93,7 +104,7 @@ function ConvertTo-PolicyPlan {
 
     $plan = [System.Collections.Generic.List[object]]::new()
     foreach ($policy in $Root.PSObject.Properties) {
-        $key   = $policy.Name
+        $key = $policy.Name
         $value = $policy.Value
         if ($value -is [bool]) {
             $plan.Add([pscustomobject]@{ Name = $key; Kind = 'DWord'; Value = [int]$value })
@@ -117,8 +128,8 @@ function ConvertTo-PolicyPlan {
             Write-Warning "Skipping $key - unsupported type"
         }
     }
-    if ($plan.Count -eq 0) { throw "no usable policies were found in policies.json." }
-    return ,$plan.ToArray()
+    if ($plan.Count -eq 0) { throw 'no usable policies were found in policies.json.' }
+    return , $plan.ToArray()
 }
 
 # Compares a registry key against the plan. Returns a list of problems (empty = identical).
@@ -137,7 +148,7 @@ function Test-PolicyKey {
         $actual = $Key.GetValue($e.Name, $null, 'DoNotExpandEnvironmentNames')
         if ($actual -cne $e.Value) { $problems.Add("$($e.Name): value does not match") }
     }
-    return ,$problems.ToArray()
+    return , $problems.ToArray()
 }
 
 # Stage and verify the plan before replacing the live key; restore it if the swap fails.
@@ -145,9 +156,14 @@ function Test-PolicyKey {
 function Write-PolicyKey {
     param([Parameter(Mandatory)][string]$RegPath, [Parameter(Mandatory)]$Plan)
 
-    $leaf  = $RegPath.Substring($RegPath.LastIndexOf('\') + 1)
+    $leaf = $RegPath.Substring($RegPath.LastIndexOf('\') + 1)
     $stage = "$RegPath.__new"
-    $old   = "$RegPath.__old"
+    $old = "$RegPath.__old"
+
+    # A backup without a live key means an earlier restore failed. Do not delete the only copy.
+    if ((Test-Path $old) -and -not (Test-Path $RegPath)) {
+        throw "a backup of earlier policies exists at $old. Rename or remove it, then run again."
+    }
 
     foreach ($stale in @($stage, $old)) {
         if (Test-Path $stale) { Remove-Item -Path $stale -Recurse -Force }
@@ -186,22 +202,22 @@ function Write-PolicyKey {
 
 # --- Parse selection input into browser names ---
 # Accepts: single (1), comma-separated (1,2), ranges (1-3), or mixed (1,2-5)
-function Parse-Selection {
+function ConvertFrom-Selection {
     param([string]$Selection, [int]$Max)
 
     $indices = [System.Collections.Generic.List[int]]::new()
 
     foreach ($token in ($Selection -split ',')) {
         $token = $token.Trim()
-        if ($token -match '^(\d+)-(\d+)$') {
+        if ($token -match '^(\d{1,4})-(\d{1,4})$') {
             $start = [int]$Matches[1]
-            $end   = [int]$Matches[2]
+            $end = [int]$Matches[2]
             if ($start -lt 1 -or $end -gt $Max -or $start -gt $end) {
                 Write-Warning "Invalid range: $token"
                 return $null
             }
             $start..$end | ForEach-Object { $indices.Add($_) }
-        } elseif ($token -match '^\d+$') {
+        } elseif ($token -match '^\d{1,4}$') {
             $n = [int]$token
             if ($n -lt 1 -or $n -gt $Max) {
                 Write-Warning "Invalid option: $token"
@@ -229,34 +245,35 @@ function Parse-Selection {
 # --- Resolve policies.json ---
 if (-not (Test-Path $JsonPath)) {
     if ($Skip) {
-        Fail "Error: policies.json not found at: $JsonPath", "       Remove -Skip to allow remote fetch."
+        Fail "Error: policies.json not found at: $JsonPath", '       Remove -Skip to allow remote fetch.'
     }
 
     # curl.exe ships in System32 on Windows 10 1803+ and Windows Server 2019+.
     # Verify it is reachable before attempting to use it.
     $CurlBin = $null
-    $curlCmd = Get-Command "curl.exe" -ErrorAction SilentlyContinue
+    $curlCmd = Get-Command 'curl.exe' -ErrorAction SilentlyContinue
     if ($curlCmd) {
         $CurlBin = $curlCmd.Source
     }
 
     if (-not $CurlBin) {
-        Fail "Error: curl.exe is not available on this system.", "       Download policies.json manually from: $RemoteUrl"
+        Fail 'Error: curl.exe is not available on this system.',
+        "       Download policies.json manually from: $RemoteUrl"
     }
 
-    Write-Host "No policies.json found in the script directory."
+    Write-Host 'No policies.json found in the script directory.'
     Write-Host "Remote: $RemoteUrl"
-    $confirm = Read-Host "Fetch policies.json from remote? [y/N]"
-    if ($confirm -notmatch "^[Yy]$") {
-        Fail "Aborted."
+    $confirm = Read-Host 'Fetch policies.json from remote? [y/N]'
+    if ($confirm -notmatch '^[Yy]$') {
+        Fail 'Aborted.'
     }
     # Download to a temp file and validate it first, so an HTTP error page, a captive-portal
     # page or a truncated download never ends up as policies.json.
-    $DlTmp = Join-Path $ScriptDir (".policies.json." + [guid]::NewGuid().ToString("N") + ".tmp")
+    $DlTmp = Join-Path $ScriptDir ('.policies.json.' + [guid]::NewGuid().ToString('N') + '.tmp')
     & $CurlBin -fsS -o $DlTmp $RemoteUrl
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $DlTmp)) {
         if (Test-Path $DlTmp) { Remove-Item $DlTmp -Force }
-        Fail "Error: Failed to fetch policies.json from remote."
+        Fail 'Error: Failed to fetch policies.json from remote.'
     }
     try { $null = Read-PolicyFile -Path $DlTmp }
     catch {
@@ -264,7 +281,7 @@ if (-not (Test-Path $JsonPath)) {
         Fail "Error: Downloaded file is not a usable policies.json: $($_.Exception.Message)"
     }
     Move-Item -Path $DlTmp -Destination $JsonPath -Force
-    Write-Host "Fetched successfully."
+    Write-Host 'Fetched successfully.'
 }
 
 # --- Verify policies.json is still present before proceeding ---
@@ -273,32 +290,33 @@ if (-not (Test-Path $JsonPath)) {
 }
 
 # --- Browser selection ---
-Write-Host ""
-Write-Host "chromium-policies.json setup"
-Write-Host "----------------------------"
+Write-Host ''
+Write-Host 'chromium-policies.json setup'
+Write-Host '----------------------------'
 for ($i = 0; $i -lt $BrowserNames.Count; $i++) {
     Write-Host "  [$($i + 1)] $($BrowserNames[$i])"
 }
-Write-Host ""
-Write-Host "Note: Chromium, Ungoogled Chromium, Helium and Thorium share one registry key, so changes apply to all of them."
-Write-Host ""
-$browserInput = Read-Host "Target browser(s)"
+Write-Host ''
+Write-Host ('Note: Chromium, Ungoogled Chromium, Helium and Thorium share one registry key, ' +
+    'so changes apply to all of them.')
+Write-Host ''
+$browserInput = Read-Host 'Target browser(s)'
 
-$selected = Parse-Selection -Selection $browserInput -Max $BrowserNames.Count
+$selected = ConvertFrom-Selection -Selection $browserInput -Max $BrowserNames.Count
 if (-not $selected -or $selected.Count -eq 0) {
-    Write-Host "No valid selection. Aborting."
+    Write-Host 'No valid selection. Aborting.'
     exit 1
 }
 
 # --- Action selection ---
-Write-Host ""
-Write-Host "  [1] Install"
-Write-Host "  [2] Uninstall"
-Write-Host ""
-$action = Read-Host "Choose an action [1/2]"
+Write-Host ''
+Write-Host '  [1] Install'
+Write-Host '  [2] Uninstall'
+Write-Host ''
+$action = Read-Host 'Choose an action [1/2]'
 
-if ($action -notin @("1", "2")) {
-    Write-Host "Invalid option. Aborting."
+if ($action -notin @('1', '2')) {
+    Write-Host 'Invalid option. Aborting.'
     exit 1
 }
 
@@ -306,7 +324,7 @@ $changed = $false
 $processed = @{}
 
 # --- Uninstall ---
-if ($action -eq "2") {
+if ($action -eq '2') {
     foreach ($name in $selected) {
         $RegPath = $Targets[$name]
         if ($processed.ContainsKey($RegPath)) {
@@ -315,11 +333,11 @@ if ($action -eq "2") {
         }
         $processed[$RegPath] = $name
         if (-not (Test-Path $RegPath)) {
-            Write-Host "[$name] Nothing to remove – registry key does not exist."
+            Write-Host "[$name] Nothing to remove - registry key does not exist."
             continue
         }
         $confirm = Read-Host "[$name] Delete all policies from registry? [y/N]"
-        if ($confirm -notmatch "^[Yy]$") {
+        if ($confirm -notmatch '^[Yy]$') {
             Write-Host "[$name] Skipped."
             continue
         }
@@ -332,13 +350,13 @@ if ($action -eq "2") {
     try {
         $plan = ConvertTo-PolicyPlan -Root (Read-PolicyFile -Path $JsonPath)
     } catch {
-        Fail "Error: $($_.Exception.Message)", "       Nothing was changed."
+        Fail "Error: $($_.Exception.Message)", '       Nothing was changed.'
     }
 
     $failed = $false
     foreach ($name in $selected) {
         $RegPath = $Targets[$name]
-        Write-Host ""
+        Write-Host ''
         Write-Host "Processing $name..."
 
         # Browsers sharing a registry key are only handled once per run
@@ -351,7 +369,7 @@ if ($action -eq "2") {
         # Confirm overwrite if registry key already exists
         if (Test-Path $RegPath) {
             $confirm = Read-Host "[$name] Policies already exist. Overwrite? [y/N]"
-            if ($confirm -notmatch "^[Yy]$") {
+            if ($confirm -notmatch '^[Yy]$') {
                 Write-Host "[$name] Skipped."
                 continue
             }
@@ -369,14 +387,14 @@ if ($action -eq "2") {
         $changed = $true
     }
     if ($failed) {
-        Write-Host ""
-        Write-Host "One or more browsers failed - see warnings above."
-        if ($changed) { Write-Host "Restart your Chromium-based browser and verify at chrome://policy." }
+        Write-Host ''
+        Write-Host 'One or more browsers failed - see warnings above.'
+        if ($changed) { Write-Host 'Restart your Chromium-based browser and verify at chrome://policy.' }
         exit 1
     }
 }
 
 if ($changed) {
-    Write-Host ""
-    Write-Host "Restart your Chromium-based browser and verify at chrome://policy."
+    Write-Host ''
+    Write-Host 'Restart your Chromium-based browser and verify at chrome://policy.'
 }
