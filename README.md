@@ -83,7 +83,17 @@ You can also try `sudo-rs`, `doas`, `pkexec`, `sudo` and `su` if `run0` (systemd
 After choosing the browser(s), the script asks for the package format: native (default), Flatpak, Snap, or multiple at once. Unsupported browser/format combinations are skipped.
 
 #### 🪟 Windows
-Run the interactive setup script from an Administrator PowerShell session:
+The minimum supported version is Windows PowerShell 5.1. For maximum compatibility, the open-source [PowerShell](https://github.com/PowerShell/PowerShell) 7 or later is recommended. You can install it with WinGet (modern versions of Windows):
+```powershell
+winget install --id Microsoft.PowerShell --source winget
+```
+
+Run the interactive setup script from an Administrator session. With PowerShell 7 or later (recommended):
+```powershell
+pwsh -ExecutionPolicy Bypass -File .\setup-windows.ps1
+```
+
+With the deprecated Windows PowerShell 5.1:
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup-windows.ps1
 ```
