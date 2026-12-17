@@ -7,14 +7,13 @@
 #Requires -Version 5.1
 #Requires -RunAsAdministrator
 
-[Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '',
-    Justification = 'Interactive console script; the output is for the user, not the pipeline.')]
-param(
-    [Alias('s')]
-    [switch]$Skip
-)
-
 $ErrorActionPreference = 'Stop'
+
+if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+    Write-Host 'Error: this script needs PowerShell Full Language mode.' -ForegroundColor Red
+    Write-Host 'If App Control or AppLocker restricts this PC, ask its administrator to allow the script.'
+    exit 1
+}
 
 # Force UTF-8 for console I/O.
 try {
@@ -85,10 +84,7 @@ function Read-PolicyFile {
     # Check the text itself: PowerShell 7 unwraps a one-element top-level array.
     if (-not $text.TrimStart().StartsWith('{')) { throw "$Path must contain a JSON object at the top level." }
 
-    $jsonOptions = @{ ErrorAction = 'Stop' }
-    # PowerShell 7.5+: keep date-like strings as strings instead of converting them to DateTime.
-    if ((Get-Command ConvertFrom-Json).Parameters.ContainsKey('DateKind')) { $jsonOptions.DateKind = 'String' }
-    try { $root = $text | ConvertFrom-Json @jsonOptions }
+    try { $root = $text | ConvertFrom-Json -ErrorAction Stop }
     catch { throw "$Path is not valid JSON: $($_.Exception.Message)" }
 
     if ($root -isnot [pscustomobject]) { throw "$Path must contain a JSON object at the top level." }
@@ -209,7 +205,7 @@ function ConvertFrom-Selection {
 
     foreach ($token in ($Selection -split ',')) {
         $token = $token.Trim()
-        if ($token -match '^(\d{1,4})-(\d{1,4})$') {
+        if ($token -match '^(\d+)-(\d+)$') {
             $start = [int]$Matches[1]
             $end = [int]$Matches[2]
             if ($start -lt 1 -or $end -gt $Max -or $start -gt $end) {
@@ -217,7 +213,7 @@ function ConvertFrom-Selection {
                 return $null
             }
             $start..$end | ForEach-Object { $indices.Add($_) }
-        } elseif ($token -match '^\d{1,4}$') {
+        } elseif ($token -match '^\d+$') {
             $n = [int]$token
             if ($n -lt 1 -or $n -gt $Max) {
                 Write-Warning "Invalid option: $token"
