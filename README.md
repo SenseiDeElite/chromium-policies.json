@@ -83,7 +83,7 @@ You can also try `sudo-rs`, `doas`, `pkexec`, `sudo` and `su` if `run0` (systemd
 After choosing the browser(s), the script asks for the package format: native (default), Flatpak, Snap, or multiple at once. Unsupported browser/format combinations are skipped.
 
 #### 🪟 Windows
-The minimum supported version is Windows PowerShell 5.1. For maximum compatibility, the open-source [PowerShell](https://github.com/PowerShell/PowerShell) 7 or later is recommended. You can install it with WinGet (modern versions of Windows):
+The minimum supported version is Windows PowerShell 5.1. For maximum compatibility, the open-source [PowerShell 7 or later](https://github.com/PowerShell/PowerShell/releases/latest) is recommended. You can install it with WinGet (modern versions of Windows):
 ```powershell
 winget install --id Microsoft.PowerShell --source winget
 ```
